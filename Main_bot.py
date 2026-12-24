@@ -88,7 +88,7 @@ async def message_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     elif key == "sleep_time":
         try:
             sleep_time = float(user_data[user_id][key])
-            if sleep_time <= 0:
+            if not (0 < sleep_time <= 24):
                 await ask_question(update, "Invalid input. Please enter a valid number for sleep hours.", "sleep_time")
                 return
         except ValueError:
@@ -168,7 +168,13 @@ async def bmi_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     await query.answer()
     user_id = query.from_user.id
     bmi_value = query.data.split("_")[1]  # Extract value like 'Normal', 'Obese'
-
+    if bmi_value not in le_BMI.classes_:
+        user_data.pop(user_id, None)
+        await query.edit_message_text(
+            "The current model does not support this BMI category. "
+            "No prediction can be made. Type /begin to start again."
+        )
+        return
     if user_id in user_data:
         user_data[user_id]['bmi_category'] = bmi_value
         # Add Predict button
@@ -191,7 +197,18 @@ async def predict(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if user_id in user_data:
         # Collect data and run prediction
         user_input = user_data[user_id]
-        print(f"User input: {user_input}")  # Debugging user input
+
+        required_keys = {
+            "age", "sleep_time", "sleep_level", "daily_steps",
+            "heart_rate", "sys_bp", "dia_bp", "bmi_category"
+        }
+
+        if not required_keys.issubset(user_input) or "next_key" in user_input:
+            user_data.pop(user_id, None)
+            await query.edit_message_text(
+                "Your assessment is incomplete. Please type /begin to start again."
+            )
+            return
 
         # Make sure the input data is properly formatted and matches the model
         new_person_data = {
@@ -207,9 +224,6 @@ async def predict(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
         new_person_input = pd.DataFrame([new_person_data], columns=features)
         prediction = model.predict(new_person_input)
-
-        # Debugging: Check the prediction result
-        print(f"Prediction: {prediction}")
 
         # Check if the prediction is valid
         if prediction is None or len(prediction) == 0:
